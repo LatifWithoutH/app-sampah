@@ -1,0 +1,38 @@
+@import "tailwindcss";
+
+/* Base Styles */
+@layer base {
+  body {
+    @apply bg-emerald-50 text-slate-800 antialiased;
+    font-size: 16px;
+  }
+
+  /* Area sentuh nyaman & cegah auto-zoom */
+  button, input, select, textarea {
+    min-height: 48px;
+    font-size: 16px;
+    @apply touch-manipulation cursor-pointer;
+  }
+
+  input, select, textarea {
+    @apply rounded-xl border border-emerald-200 bg-white px-3.5 py-2.5 text-slate-900 shadow-sm transition-colors;
+    @apply focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-500/20;
+  }
+}
+
+/* Custom Utilities (Cara baru di Tailwind v4) */
+@utility angka-rekap {
+  font-variant-numeric: tabular-nums;
+}
+
+@utility rekap-scroll {
+  &::-webkit-scrollbar {
+    height: 8px;
+  }
+  &::-webkit-scrollbar-track {
+    @apply bg-emerald-50 rounded-full;
+  }
+  &::-webkit-scrollbar-thumb {
+    @apply bg-emerald-300 rounded-full hover:bg-emerald-400;
+  }
+}

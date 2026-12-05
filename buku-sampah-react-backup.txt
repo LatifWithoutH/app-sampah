@@ -1,0 +1,697 @@
+=========================================
+BACKUP PROJECT: BUKU SAMPAH PWA (REACT)
+TANGGAL: Sab 05 Des 2026 05:42:06  WIB
+=========================================
+
+---------------------------------------------------
+FILE PATH: ./eslint.config.js
+---------------------------------------------------
+import js from '@eslint/js'
+import globals from 'globals'
+import reactHooks from 'eslint-plugin-react-hooks'
+import reactRefresh from 'eslint-plugin-react-refresh'
+import { defineConfig, globalIgnores } from 'eslint/config'
+
+export default defineConfig([
+  globalIgnores(['dist']),
+  {
+    files: ['**/*.{js,jsx}'],
+    extends: [
+      js.configs.recommended,
+      reactHooks.configs.flat.recommended,
+      reactRefresh.configs.vite,
+    ],
+    languageOptions: {
+      globals: globals.browser,
+      parserOptions: { ecmaFeatures: { jsx: true } },
+    },
+  },
+])
+
+
+---------------------------------------------------
+FILE PATH: ./.gitignore
+---------------------------------------------------
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+dist-ssr
+*.local
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+
+---------------------------------------------------
+FILE PATH: ./index.html
+---------------------------------------------------
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/png" href="/icon-192.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Buku Sampah</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>
+
+---------------------------------------------------
+FILE PATH: ./package.json
+---------------------------------------------------
+{
+  "name": "buku-sampah-pwa",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "lint": "eslint .",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.109.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.7"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "autoprefixer": "^10.7.1",
+    "eslint": "^10.15.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.8",
+    "globals": "^17.14.0",
+    "postcss": "^8.5.34",
+    "tailwindcss": "^4.3.5",
+    "vite": "^8.4.0",
+    "vite-plugin-pwa": "^2.0.0"
+  }
+}
+
+
+---------------------------------------------------
+FILE PATH: ./README.md
+---------------------------------------------------
+# React + Vite
+
+This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+
+Currently, two official plugins are available:
+
+- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
+- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+
+## React Compiler
+
+The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+
+## Expanding the ESLint configuration
+
+If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+
+
+---------------------------------------------------
+FILE PATH: ./src/App.css
+---------------------------------------------------
+.counter {
+  font-size: 16px;
+  padding: 5px 10px;
+  border-radius: 5px;
+  color: var(--accent);
+  background: var(--accent-bg);
+  border: 2px solid transparent;
+  transition: border-color 0.3s;
+  margin-bottom: 24px;
+
+  &:hover {
+    border-color: var(--accent-border);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+}
+
+.hero {
+  position: relative;
+
+  .base,
+  .framework,
+  .vite {
+    inset-inline: 0;
+    margin: 0 auto;
+  }
+
+  .base {
+    width: 170px;
+    position: relative;
+    z-index: 0;
+  }
+
+  .framework,
+  .vite {
+    position: absolute;
+  }
+
+  .framework {
+    z-index: 1;
+    top: 34px;
+    height: 28px;
+    transform: perspective(2000px) rotateZ(300deg) rotateX(44deg) rotateY(39deg)
+      scale(1.4);
+  }
+
+  .vite {
+    z-index: 0;
+    top: 107px;
+    height: 26px;
+    width: auto;
+    transform: perspective(2000px) rotateZ(300deg) rotateX(40deg) rotateY(39deg)
+      scale(0.8);
+  }
+}
+
+#center {
+  display: flex;
+  flex-direction: column;
+  gap: 25px;
+  place-content: center;
+  place-items: center;
+  flex-grow: 1;
+
+  @media (max-width: 1024px) {
+    padding: 32px 20px 24px;
+    gap: 18px;
+  }
+}
+
+#next-steps {
+  display: flex;
+  border-top: 1px solid var(--border);
+  text-align: left;
+
+  & > div {
+    flex: 1 1 0;
+    padding: 32px;
+    @media (max-width: 1024px) {
+      padding: 24px 20px;
+    }
+  }
+
+  .icon {
+    margin-bottom: 16px;
+    width: 22px;
+    height: 22px;
+  }
+
+  @media (max-width: 1024px) {
+    flex-direction: column;
+    text-align: center;
+  }
+}
+
+#docs {
+  border-right: 1px solid var(--border);
+
+  @media (max-width: 1024px) {
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+  }
+}
+
+#next-steps ul {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  gap: 8px;
+  margin: 32px 0 0;
+
+  .logo {
+    height: 18px;
+  }
+
+  a {
+    color: var(--text-h);
+    font-size: 16px;
+    border-radius: 6px;
+    background: var(--social-bg);
+    display: flex;
+    padding: 6px 12px;
+    align-items: center;
+    gap: 8px;
+    text-decoration: none;
+    transition: box-shadow 0.3s;
+
+    &:hover {
+      box-shadow: var(--shadow);
+    }
+    .button-icon {
+      height: 18px;
+      width: 18px;
+    }
+  }
+
+  @media (max-width: 1024px) {
+    margin-top: 20px;
+    flex-wrap: wrap;
+    justify-content: center;
+
+    li {
+      flex: 1 1 calc(50% - 8px);
+    }
+
+    a {
+      width: 100%;
+      justify-content: center;
+      box-sizing: border-box;
+    }
+  }
+}
+
+#spacer {
+  height: 88px;
+  border-top: 1px solid var(--border);
+  @media (max-width: 1024px) {
+    height: 48px;
+  }
+}
+
+.ticks {
+  position: relative;
+  width: 100%;
+
+  &::before,
+  &::after {
+    content: '';
+    position: absolute;
+    top: -4.5px;
+    border: 5px solid transparent;
+  }
+
+  &::before {
+    left: 0;
+    border-left-color: var(--border);
+  }
+  &::after {
+    right: 0;
+    border-right-color: var(--border);
+  }
+}
+
+
+---------------------------------------------------
+FILE PATH: ./src/App.jsx
+---------------------------------------------------
+import { Routes, Route, Link } from 'react-router-dom'
+import FormInput from './components/FormInput'
+import Rekap from './pages/Rekap' // Nanti kita bikin file ini
+
+function App() {
+  return (
+    <div className="bg-green-50 min-h-screen pb-20">
+      {/* Navigasi Atas */}
+      <nav className="bg-white shadow p-4 flex justify-around sticky top-0 z-10">
+        <Link to="/" className="text-green-800 font-bold text-lg">📝 Input</Link>
+        <Link to="/rekap" className="text-green-800 font-bold text-lg">📊 Rekap</Link>
+      </nav>
+
+      {/* Area Konten */}
+      <div className="max-w-4xl mx-auto p-4">
+        <Routes>
+          <Route path="/" element={<FormInput />} />
+          <Route path="/rekap" element={<Rekap />} />
+        </Routes>
+      </div>
+    </div>
+  )
+}
+
+export default App
+
+---------------------------------------------------
+FILE PATH: ./src/components/FormInput.jsx
+---------------------------------------------------
+import { useState } from 'react'
+import { supabase } from '../lib/supabase'
+
+// Data sub kategori (sama kayak versi HTML dulu)
+const SUB_KATEGORI = {
+  daur_ulang: ['Kaca', 'Kain Tekstil', 'Logam', 'Karet/Kulit', 'Lainnya'],
+  kerajinan:  ['Kaca', 'Kain Tekstil', 'Logam', 'Karet/Kulit', 'Lainnya'],
+  plastik:    ['PET', 'HDPE', 'LDPE', 'PP', 'PS', 'PVC', 'Fleksibel', 'Lainnya'],
+  kertas:     ['Kardus', 'Karton', 'HVS', 'UBC', 'Lainnya'],
+  lainnya:    ['Pakan Ternak', 'Sisa Makanan', 'Ranting/Daun', 'Residu']
+}
+
+export default function FormInput() {
+  // 🎯 INI NAMANYA STATE. 
+  // Kalau nilai state berubah, tampilan (UI) otomatis ikut berubah (re-render).
+  const [kategori, setKategori] = useState('')
+  const [subKategori, setSubKategori] = useState('')
+  const [berat, setBerat] = useState('')
+  const [catatan, setCatatan] = useState('')
+  const [status, setStatus] = useState('')
+
+  // Fungsi buat handle tombol Simpan
+  const handleSubmit = async (e) => {
+    e.preventDefault() // Mencegah halaman reload
+    
+    setStatus('⏳ Menyimpan...')
+
+    const data = {
+      tanggal: new Date().toISOString().split('T')[0], // Tanggal hari ini
+      kategori: kategori,
+      sub_kategori: kategori === 'masuk' ? null : subKategori,
+      berat_kg: parseFloat(berat),
+      catatan: catatan || null
+    }
+
+    // Coba kirim ke Supabase
+    const { error } = await supabase.from('sampah').insert([data])
+
+    if (error) {
+      setStatus('❌ Gagal: ' + error.message)
+    } else {
+      setStatus('✅ Berhasil disimpan!')
+      // Reset form jadi kosong lagi
+      setKategori('')
+      setSubKategori('')
+      setBerat('')
+      setCatatan('')
+    }
+
+    // Hilangkan pesan status setelah 3 detik
+    setTimeout(() => setStatus(''), 3000)
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="bg-white rounded-2xl shadow p-4 space-y-4">
+      
+      {/* Kategori Utama */}
+      <div>
+        <label className="block text-sm font-semibold text-gray-700 mb-1">📦 Jenis Pencatatan</label>
+        <select 
+          value={kategori} 
+          onChange={(e) => setKategori(e.target.value)} // <-- Setiap dipilih, update state 'kategori'
+          required
+          className="w-full border-2 border-green-200 rounded-lg px-3 bg-white focus:border-green-500 focus:outline-none"
+        >
+          <option value="">-- Pilih Jenis --</option>
+          <option value="masuk">1. Sampah Masuk (Total)</option>
+          <option value="daur_ulang">2a. Daur Ulang</option>
+          <option value="kerajinan">2b. Kerajinan</option>
+          <option value="plastik">2c. Plastik</option>
+          <option value="kertas">2d. Kertas</option>
+          <option value="lainnya">2e. Lainnya</option>
+        </select>
+      </div>
+
+      {/* Sub Kategori (Muncul otomatis kalau bukan 'masuk') */}
+      {kategori && kategori !== 'masuk' && (
+        <div>
+          <label className="block text-sm font-semibold text-gray-700 mb-1">🏷️ Sub Kategori</label>
+          <select 
+            value={subKategori} 
+            onChange={(e) => setSubKategori(e.target.value)}
+            required
+            className="w-full border-2 border-green-200 rounded-lg px-3 bg-white focus:border-green-500 focus:outline-none"
+          >
+            <option value="">-- Pilih Sub --</option>
+            {SUB_KATEGORI[kategori].map((item) => (
+              <option key={item} value={item}>{item}</option>
+            ))}
+          </select>
+        </div>
+      )}
+
+      {/* Berat */}
+      <div>
+        <label className="block text-sm font-semibold text-gray-700 mb-1">⚖️ Berat (kg)</label>
+        <input 
+          type="number" 
+          step="0.01" 
+          min="0" 
+          required 
+          value={berat}
+          onChange={(e) => setBerat(e.target.value)}
+          placeholder="Contoh: 12.5"
+          className="w-full border-2 border-green-200 rounded-lg px-3 focus:border-green-500 focus:outline-none" 
+        />
+      </div>
+
+      {/* Catatan */}
+      <div>
+        <label className="block text-sm font-semibold text-gray-700 mb-1">📝 Catatan (opsional)</label>
+        <input 
+          type="text" 
+          value={catatan}
+          onChange={(e) => setCatatan(e.target.value)}
+          placeholder="Misal: dari warga RT 03"
+          className="w-full border-2 border-green-200 rounded-lg px-3 focus:border-green-500 focus:outline-none" 
+        />
+      </div>
+
+      {/* Tombol Simpan */}
+      <button 
+        type="submit"
+        className="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-3 rounded-xl shadow active:scale-95 transition"
+      >
+        💾 Simpan Data
+      </button>
+
+      {/* Pesan Status */}
+      {status && (
+        <div className="mt-4 text-center text-sm font-medium text-blue-600">
+          {status}
+        </div>
+      )}
+    </form>
+  )
+}
+
+---------------------------------------------------
+FILE PATH: ./src/index.css
+---------------------------------------------------
+@import "tailwindcss";
+
+
+
+@layer base {
+  body {
+    @apply bg-slate-50 text-slate-800 antialiased;
+    font-size: 16px;
+  }
+
+  /* Style global buat tombol & input biar ramah buat Ibu */
+  button, input, select { 
+    min-height: 48px; 
+    font-size: 16px; 
+  }
+
+  /* Fokus input lebih jelas terlihat */
+  input, select, textarea {
+    @apply rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-500/30;
+  }
+}
+
+---------------------------------------------------
+FILE PATH: ./src/lib/supabase.js
+---------------------------------------------------
+import { createClient } from '@supabase/supabase-js'
+
+// GANTI DENGAN URL & KEY PUNYA KAMU
+const supabaseUrl = 'https://gmxnutpfyfgahlafvjwg.supabase.co'
+const supabaseKey = 'sb_publishable_pTj-Zo-1EsHrG1APia5ylQ_klT4U-b0'
+
+export const supabase = createClient(supabaseUrl, supabaseKey)
+
+---------------------------------------------------
+FILE PATH: ./src/main.jsx
+---------------------------------------------------
+import React from 'react'
+import ReactDOM from 'react-dom/client'
+import { BrowserRouter } from 'react-router-dom' // <-- Tambahin ini
+import App from './App.jsx'
+import './index.css'
+
+ReactDOM.createRoot(document.getElementById('root')).render(
+  <React.StrictMode>
+    <BrowserRouter> {/* <-- Bungkus App dengan ini */}
+      <App />
+    </BrowserRouter>
+  </React.StrictMode>,
+)
+
+---------------------------------------------------
+FILE PATH: ./src/pages/Rekap.jsx
+---------------------------------------------------
+import { useState, useEffect } from 'react'
+import { supabase } from '../lib/supabase'
+
+const BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
+
+export default function Rekap() {
+  const [tahun, setTahun] = useState('2026')
+  const [data, setData] = useState([])
+  const [loading, setLoading] = useState(true)
+
+  // 🎯 useEffect: Jalan otomatis pas halaman dibuka ATAU saat 'tahun' berubah
+  useEffect(() => {
+    fetchData()
+  }, [tahun])
+
+  async function fetchData() {
+    setLoading(true)
+    const startDate = `${tahun}-01-01`
+    const endDate = `${tahun}-12-31`
+
+    const { data, error } = await supabase
+      .from('sampah')
+      .select('*')
+      .gte('tanggal', startDate)
+      .lte('tanggal', endDate)
+
+    if (!error) setData(data)
+    setLoading(false)
+  }
+
+  // 🧮 Helper: Hitung total berat per bulan untuk kategori tertentu
+  const hitungTotal = (kategori, subKategori = null) => {
+    const result = Array(12).fill(0)
+    data.forEach(item => {
+      if (item.kategori === kategori && item.sub_kategori === subKategori) {
+        const bulanIndex = new Date(item.tanggal).getMonth() // 0 = Jan, 11 = Des
+        result[bulanIndex] += parseFloat(item.berat_kg)
+      }
+    })
+    return result
+  }
+
+  // 🧩 Helper: Bikin baris tabel
+  const renderBaris = (label, kategori, subKategori = null) => {
+    const totals = hitungTotal(kategori, subKategori)
+    const grandTotal = totals.reduce((a, b) => a + b, 0)
+    
+    return (
+      <tr key={label} className="border-b hover:bg-green-50">
+        <td className="p-2 border font-medium bg-green-50 text-left">{label}</td>
+        {totals.map((val, i) => (
+          <td key={i} className="p-2 border text-center">{val > 0 ? val.toFixed(1) : '-'}</td>
+        ))}
+        <td className="p-2 border text-center font-bold bg-yellow-100">{grandTotal.toFixed(1)}</td>
+      </tr>
+    )
+  }
+
+  return (
+    <div className="bg-white rounded-2xl shadow p-4 overflow-x-auto">
+      <div className="flex justify-between items-center mb-4 sticky top-0 bg-white py-2">
+        <h2 className="text-xl font-bold text-green-800">📊 Rekap Tahunan</h2>
+        <select 
+          value={tahun} 
+          onChange={(e) => setTahun(e.target.value)}
+          className="border-2 border-green-200 rounded-lg px-3 py-1 bg-white"
+        >
+          <option value="2024">2024</option>
+          <option value="2025">2025</option>
+          <option value="2026">2026</option>
+        </select>
+      </div>
+
+      {loading ? (
+        <p className="text-center py-10 text-gray-500">⏳ Memuat data...</p>
+      ) : data.length === 0 ? (
+        <p className="text-center py-10 text-gray-500">Belum ada data untuk tahun {tahun}</p>
+      ) : (
+        <table className="w-full text-sm min-w-[800px] border-collapse">
+          <thead>
+            <tr className="bg-green-600 text-white">
+              <th className="p-2 border">Kategori</th>
+              {BULAN.map(b => <th key={b} className="p-2 border">{b}</th>)}
+              <th className="p-2 border bg-green-700">Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            {renderBaris('1. Sampah Masuk', 'masuk')}
+            
+            <tr><td colSpan="14" className="bg-green-100 font-bold p-2">2. Pemilahan Sampah</td></tr>
+            {renderBaris('a. Daur Ulang - Kaca', 'daur_ulang', 'Kaca')}
+            {renderBaris('b. Daur Ulang - Logam', 'daur_ulang', 'Logam')}
+            {renderBaris('c. Plastik - PET', 'plastik', 'PET')}
+            {renderBaris('d. Plastik - HDPE', 'plastik', 'HDPE')}
+            {renderBaris('e. Kertas - Kardus', 'kertas', 'Kardus')}
+            
+            {/* Kamu bisa tambahin baris lain di sini sesuai format PDF */}
+          </tbody>
+        </table>
+      )}
+    </div>
+  )
+}
+
+---------------------------------------------------
+FILE PATH: ./vite.config.js
+---------------------------------------------------
+import { defineConfig } from 'vite'
+import react from '@vitejs/plugin-react'
+import tailwindcss from '@tailwindcss/vite'
+import { VitePWA } from 'vite-plugin-pwa'
+
+export default defineConfig({
+  plugins: [
+    react(),
+    tailwindcss(),
+    VitePWA({
+      registerType: 'autoUpdate',
+      includeAssets: ['favicon.svg', 'icon-192.png', 'icon-512.png'],
+      manifest: {
+        name: 'Buku Sampah Ibu',
+        short_name: 'Buku Sampah',
+        description: 'Aplikasi pencatatan sampah harian untuk TPS/Bank Sampah',
+        theme_color: '#16a34a',
+        background_color: '#f0fdf4',
+        display: 'standalone',
+        orientation: 'portrait',
+        icons: [
+          {
+            src: 'icon-192.png',
+            sizes: '192x192',
+            type: 'image/png'
+          },
+          {
+            src: 'icon-512.png',
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'any maskable'
+          }
+        ]
+      }
+    })
+  ]
+})
+
