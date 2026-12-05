@@ -1,253 +1,322 @@
 import { useState, useEffect } from 'react'
 import { supabase } from '../lib/supabase'
-import ExcelJS from 'exceljs'
-import { saveAs } from 'file-saver'
-import React from 'react' 
+import jsPDF from 'jspdf'
+import autoTable from 'jspdf-autotable'
 
+/* ============================================================
+   KONFIGURASI
+   ============================================================ */
+
+// Tampilan di layar (ringkas)
 const BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
 
-// Konfigurasi Struktur Laporan (Sesuai Format DLH)
-const STRUKTUR_PEMILAHAN = {
-  'a. Daur Ulang': ['Kaca', 'Kain Tekstil', 'Logam', 'Karet/Kulit', 'Lainnya'],
-  'b. Kerajinan':  ['Kaca', 'Kain Tekstil', 'Logam', 'Karet/Kulit', 'Lainnya'],
-  'c. Plastik':    ['PET', 'HDPE', 'LDPE', 'PP', 'PS', 'PVC', 'Fleksibel', 'Lainnya'],
-  'd. Kertas':     ['Kardus', 'Karton', 'HVS', 'UBC', 'Lainnya'],
-  'e. Lainnya':    ['Pakan Ternak', 'Sisa Makanan', 'Ranting/Daun', 'Residu']
+// Tampilan di PDF (sesuai formulir DLH, termasuk ejaan "Nopember")
+const BULAN_LENGKAP = [
+  'Januari', 'Pebruari', 'Maret', 'April', 'Mei', 'Juni',
+  'Juli', 'Agustus', 'September', 'Oktober', 'Nopember', 'Desember',
+]
+
+// Pengaturan export PDF (ubah di sini kalau format berubah)
+const JUMLAH_BULAN = 11    // formulir DLH berhenti di Nopember. Ganti 12 kalau butuh Desember
+const PAKAI_TOTAL = false   // true = tambah kolom "Total" di PDF (formulir DLH tidak punya)
+
+// Satu sumber struktur: dipakai tampilan layar DAN export PDF
+const STRUKTUR = [
+  { judul: 'a. Daur Ulang', dbKey: 'daur_ulang', items: ['Kaca', 'Kain Tekstil', 'Logam', 'Karet/Kulit', 'Lainnya'] },
+  { judul: 'b. Kerajinan',  dbKey: 'kerajinan',  items: ['Kaca', 'Kain Tekstil', 'Logam', 'Karet/Kulit', 'Lainnya'] },
+  { judul: 'c. Plastik',    dbKey: 'plastik',    items: ['PET', 'HDPE', 'LDPE', 'PP', 'PS', 'PVC', 'Fleksibel', 'Lainnya'] },
+  { judul: 'd. Kertas',     dbKey: 'kertas',     items: ['Kardus', 'Karton', 'HVS', 'UBC', 'Lainnya'] },
+  { judul: 'e. Lainnya',    dbKey: 'lainnya',    items: ['Pakan Ternak', 'Sisa Makanan', 'Ranting/Daun', 'Residu'] },
+]
+
+// Pembagian halaman PDF (indeks STRUKTUR), sama seperti formulir:
+// hal 1 = I + II.a | hal 2 = b, c | hal 3 = d, e
+const HALAMAN_LANJUTAN = [[1, 2], [3, 4]]
+
+// Tata letak PDF dalam mm (A4 landscape 297 x 210).
+// Diukur dari foto formulir DLH, jadi perkiraan (akurasi sekitar +-2 mm).
+const PDF_LAYOUT = {
+  marginKiri: 25,
+  marginKanan: 25,
+  judulY: 28,             // baris "LAPORAN PENGELOLAAN SAMPAH ..."
+  tahunY: 35,             // baris "TAHUN 2026"
+  identitasY: 50.5,       // baris pertama identitas
+  identitasJarak: 8,      // jarak antar baris identitas
+  kiri:  { label: 29,  titikDua: 62,  nilai: 68 },
+  kanan: { label: 148, titikDua: 198, nilai: 205 },
+  bagianMulaiY: 77,       // posisi "I. Sampah Masuk" (hal 1)
+  halamanLanjutY: 22,     // posisi judul pertama di hal 2 dan 3
+  indentJudul: 8,         // geser teks judul dari tepi tabel
+  kolomPertama: 26,       // lebar kolom "Bulan / Jumlah / kategori"
+  tinggiBaris: 8,         // tinggi minimum tiap baris tabel
+  jarakAntarTabel: 10,
+  fontJudul: 11,
+  fontIsi: 10,
+  fontTabel: 9,
 }
+
+const formatAngka = (v) =>
+  v > 0 ? v.toLocaleString('id-ID', { maximumFractionDigits: 2 }) : ''
+
+const bacaInfo = () => {
+  try {
+    return JSON.parse(localStorage.getItem('infoPengelola') || '{}')
+  } catch {
+    return {}
+  }
+}
+
+/* ============================================================
+   KOMPONEN
+   ============================================================ */
 
 export default function Rekap() {
   const [tahun, setTahun] = useState('2026')
   const [data, setData] = useState([])
   const [loading, setLoading] = useState(true)
-  const [info] = useState(JSON.parse(localStorage.getItem('infoPengelola') || '{}'))
+  const [info] = useState(bacaInfo)
 
-  useEffect(() => { 
+  useEffect(() => {
     fetchData()
   }, [tahun])
 
+  // Ambil semua baris (Supabase membatasi 1000 baris per query, jadi di-loop per halaman)
   async function fetchData() {
     setLoading(true)
-    const { data, error } = await supabase
-      .from('sampah')
-      .select('*')
-      .gte('tanggal', `${tahun}-01-01`)
-      .lte('tanggal', `${tahun}-12-31`)
+    const UKURAN = 1000
+    let semua = []
+    let dari = 0
 
-    if (!error) setData(data)
+    while (true) {
+      const { data: rows, error } = await supabase
+        .from('sampah')
+        .select('*')
+        .gte('tanggal', `${tahun}-01-01`)
+        .lte('tanggal', `${tahun}-12-31`)
+        .order('tanggal', { ascending: true })
+        .range(dari, dari + UKURAN - 1)
+
+      if (error) {
+        console.error('Gagal memuat data:', error)
+        break
+      }
+      semua = semua.concat(rows)
+      if (rows.length < UKURAN) break
+      dari += UKURAN
+    }
+
+    setData(semua)
     setLoading(false)
   }
 
-  // 🧮 Helper: Hitung total berat per bulan
+  // Total berat per bulan (array 12 angka)
   const hitungTotal = (kategori, subKategori = null) => {
     const result = Array(12).fill(0)
-    data.forEach(item => {
-      if (item.kategori === kategori && item.sub_kategori === subKategori) {
-        const bulanIndex = new Date(item.tanggal).getMonth()
-        result[bulanIndex] += parseFloat(item.berat_kg)
+    data.forEach((item) => {
+      if (item.kategori === kategori && (item.sub_kategori ?? null) === subKategori) {
+        const bulanIndex = parseInt(item.tanggal.slice(5, 7), 10) - 1
+        result[bulanIndex] += parseFloat(item.berat_kg) || 0
       }
     })
     return result
   }
 
-  // 📊 FUNGSI EXPORT EXCEL (INTI FITUR)
-  const exportToExcel = async () => {
-    const workbook = new ExcelJS.Workbook()
-    const ws = workbook.addWorksheet('Laporan Sampah')
+  /* ----------------------------------------------------------
+     EXPORT PDF (mengikuti formulir DLH, ukuran dari PDF_LAYOUT)
+     ---------------------------------------------------------- */
+  const exportToPDF = () => {
+    const L = PDF_LAYOUT
+    const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' })
+    const W = doc.internal.pageSize.getWidth()
+    const bulanPdf = BULAN_LENGKAP.slice(0, JUMLAH_BULAN)
 
-    // 1. Setup Lebar Kolom
-    ws.columns = [
-      { width: 25 }, // A: Kategori
-      ...Array(12).fill({ width: 10 }), // B-M: 12 Bulan
-      { width: 12 }  // N: Total
+    // Lebar kolom: kolom pertama tetap, kolom bulan dibagi rata
+    const jumlahKolom = JUMLAH_BULAN + (PAKAI_TOTAL ? 1 : 0)
+    const lebarTabel = W - L.marginKiri - L.marginKanan
+    const lebarBulan = (lebarTabel - L.kolomPertama) / jumlahKolom
+    const columnStyles = { 0: { halign: 'left', cellWidth: L.kolomPertama } }
+    for (let c = 1; c <= jumlahKolom; c++) columnStyles[c] = { cellWidth: lebarBulan }
+
+    // ---- Judul
+    doc.setFont('helvetica', 'normal').setFontSize(L.fontJudul)
+    doc.text('LAPORAN PENGELOLAAN SAMPAH TPS/ TPS 3R/ BANK SAMPAH', W / 2, L.judulY, { align: 'center' })
+    doc.text(`TAHUN ${tahun}`, W / 2, L.tahunY, { align: 'center' })
+
+    // ---- Identitas dua kolom (elemen ke-3 = true berarti tanpa titik dua, seperti "JENIS" di formulir)
+    doc.setFontSize(L.fontIsi)
+    const kiri = [
+      ['NAMA', info.nama],
+      ['ALAMAT', info.alamat],
+      ['PENGELOLA', info.pengelola],
     ]
+    const kanan = [
+      ['PENANGGUNG JAWAB', info.penanggungJawab],
+      ['NOMOR HP', info.hp],
+      ['JENIS', info.jenis || 'TPS/ TPS 3R/ BANK SAMPAH', true],
+    ]
+    const tulisIdentitas = (daftar, kolom) => {
+      daftar.forEach(([label, nilai, tanpaTitikDua], i) => {
+        const y = L.identitasY + i * L.identitasJarak
+        doc.text(label, kolom.label, y)
+        if (!tanpaTitikDua) doc.text(':', kolom.titikDua, y)
+        doc.text(String(nilai || ''), kolom.nilai, y)
+      })
+    }
+    tulisIdentitas(kiri, L.kiri)
+    tulisIdentitas(kanan, L.kanan)
 
-    // Style Border & Font Dasar
-    const thinBorder = { top: {style:'thin'}, left: {style:'thin'}, bottom: {style:'thin'}, right: {style:'thin'} }
-    const headerFont = { bold: true, size: 11, name: 'Arial' }
-    const titleFont = { bold: true, size: 14, name: 'Arial' }
+    // ---- Helper
+    const gambarJudul = (nomor, teks, y) => {
+      doc.setFont('helvetica', 'normal').setFontSize(L.fontIsi)
+      doc.text(nomor, L.marginKiri, y)
+      doc.text(teks, L.marginKiri + L.indentJudul, y)
+    }
 
-    // 2. HEADER / KOP SURAT (Baris 1-6)
-    ws.mergeCells('A1:N1')
-    const cellA1 = ws.getCell('A1')
-    cellA1.value = 'LAPORAN PENGELOLAAN SAMPAH'
-    cellA1.font = titleFont
-    cellA1.alignment = { horizontal: 'center', vertical: 'middle' }
-    
-    ws.mergeCells('A2:N2')
-    const cellA2 = ws.getCell('A2')
-    cellA2.value = `${info.jenis || 'TPS / BANK SAMPAH'} - TAHUN ${tahun}`
-    cellA2.font = { ...headerFont, size: 12 }
-    cellA2.alignment = { horizontal: 'center', vertical: 'middle' }
-    
-    // Baris 3 kosong (spacer)
-    ws.getRow(3).height = 10
-    
-    // Baris 4-6: Info Pengelola
-    ws.getCell('A4').value = 'Nama Pengelola'
-    ws.getCell('B4').value = `: ${info.nama || '-'}`
-    ws.getCell('A5').value = 'Alamat'
-    ws.getCell('B5').value = `: ${info.alamat || '-'}`
-    ws.getCell('A6').value = 'No. HP'
-    ws.getCell('B6').value = `: ${info.hp || '-'}`
-    // // 2. HEADER / KOP SURAT (Baris 1-6)
-    // ws.mergeCells('A1:N1')
-    // ws.getCell('A1').value = 'LAPORAN PENGELOLAAN SAMPAH'
-    // ws.getCell('A1').font = { ...titleFont, alignment: { horizontal: 'center' } }
+    const gambarTabel = (startY, head, body, halignPertama = 'left', headerOpts = {}) => {
+      const stylesKolom = {
+        0: { halign: halignPertama, cellWidth: L.kolomPertama },
+      }
+      for (let c = 1; c <= jumlahKolom; c++) {
+        stylesKolom[c] = { cellWidth: lebarBulan }
+      }
 
-    // ws.mergeCells('A2:N2')
-    // ws.getCell('A2').value = `${info.jenis || 'TPS / BANK SAMPAH'} - TAHUN ${tahun}`
-    // ws.getCell('A2').font = { ...headerFont, size: 12, alignment: { horizontal: 'center' } }
+      autoTable(doc, {
+        startY,
+        margin: { left: L.marginKiri, right: L.marginKanan },
+        tableWidth: lebarTabel,
+        head,
+        body,
+        theme: 'grid',
+        pageBreak: 'avoid',
+        styles: {
+          fontSize: L.fontTabel,
+          halign: 'center',
+          valign: 'middle',
+          textColor: 0,
+          lineColor: 0,
+          lineWidth: 0.2,
+          cellPadding: 1.5,
+          minCellHeight: L.tinggiBaris,
+        },
+        headStyles: {
+          fillColor: 255,
+          textColor: 0,
+          fontStyle: 'normal',
+          minCellHeight: headerOpts.minCellHeight ?? L.tinggiBaris,
+          cellPadding: headerOpts.cellPadding ?? 1.5,
+        },
+        columnStyles: stylesKolom,
+      })
+      return doc.lastAutoTable.finalY
+    }
 
-    // ws.mergeCells('A3:N3').value = '' // Spacer
-    // ws.mergeCells('A4:B4').value = 'Nama Pengelola'
-    // ws.getCell('C4').value = `: ${info.nama || '-'}`
-    // ws.mergeCells('A5:B5').value = 'Alamat'
-    // ws.getCell('C5').value = `: ${info.alamat || '-'}`
-    // ws.mergeCells('A6:B6').value = 'No. HP'
-    // ws.getCell('C6').value = `: ${info.hp || '-'}`
 
-    // 3. SECTION 1: SAMPAH MASUK (Baris 8-10)
-    let currentRow = 8
-    ws.mergeCells(`A${currentRow}:N${currentRow}`)
-    ws.getCell(`A${currentRow}`).value = '1. SAMPAH MASUK'
-    ws.getCell(`A${currentRow}`).font = headerFont
-    ws.getCell(`A${currentRow}`).fill = { type: 'pattern', pattern:'solid', fgColor:{argb:'FFE0F2F1'} } // Light Green
+    // // Menggambar satu tabel, mengembalikan posisi Y bawah tabel
+    // const gambarTabel = (startY, head, body) => {
+    //   autoTable(doc, {
+    //     startY,
+    //     margin: { left: L.marginKiri, right: L.marginKanan },
+    //     tableWidth: lebarTabel,
+    //     head,
+    //     body,
+    //     theme: 'grid',
+    //     pageBreak: 'avoid',
+    //     styles: {
+    //       fontSize: L.fontTabel,
+    //       halign: 'center',
+    //       valign: 'middle',
+    //       textColor: 0,
+    //       lineColor: 0,
+    //       lineWidth: 0.2,
+    //       cellPadding: 1.5,
+    //       minCellHeight: L.tinggiBaris,
+    //     },
+    //     headStyles: { fillColor: 255, textColor: 0, fontStyle: 'normal' },
+    //     columnStyles,
+    //   })
+    //   return doc.lastAutoTable.finalY
+    // }
 
-    currentRow++
-    // Header Tabel
-    const headers = ['Kategori', ...BULAN, 'Total (Kg)']
-    headers.forEach((h, i) => {
-      const cell = ws.getCell(currentRow, i + 1)
-      cell.value = h
-      cell.font = { ...headerFont, color: { argb: 'FFFFFFFF' } }
-      cell.fill = { type: 'pattern', pattern:'solid', fgColor:{argb:'FF16A34A'} } // Green 600
-      cell.alignment = { horizontal: 'center', vertical: 'middle' }
-      cell.border = thinBorder
+    // Satu baris: nama + angka per bulan (+ total kalau dinyalakan)
+    const susunBaris = (label, totals) => {
+      const nilai = totals.slice(0, JUMLAH_BULAN)
+      const baris = [label, ...nilai.map(formatAngka)]
+      if (PAKAI_TOTAL) baris.push(formatAngka(nilai.reduce((a, b) => a + b, 0)))
+      return baris
+    }
+
+    const susunHead = () => {
+      const bulanRow = ['Bulan', ...bulanPdf]
+      const unitRow = ['Jumlah', ...Array(JUMLAH_BULAN).fill('kg')]
+      if (PAKAI_TOTAL) {
+        bulanRow.push('Total')
+        unitRow.push('kg')
+      }
+      return [bulanRow, unitRow]
+    }
+
+    // // Judul sub-bagian ("a. Daur Ulang") + tabelnya; mengembalikan Y bawah tabel
+    // const renderBagian = ({ judul, dbKey, items }, yJudul) => {
+    //   doc.setFont('helvetica', 'normal').setFontSize(L.fontIsi)
+    //   doc.text(judul, L.marginKiri + L.indentJudul, yJudul)
+    //   return gambarTabel(
+    //     yJudul + 2.5,
+    //     susunHead(),
+    //     items.map((sub) => susunBaris(sub, hitungTotal(dbKey, sub)))
+    //   )
+    // }
+
+    const renderBagian = ({ judul, dbKey, items }, yJudul, headerOpts = {}) => {
+      doc.setFont('helvetica', 'normal').setFontSize(L.fontIsi)
+      doc.text(judul, L.marginKiri + L.indentJudul, yJudul)
+      return gambarTabel(
+        yJudul + 2.5,
+        susunHead(),
+        items.map((sub) => susunBaris(sub, hitungTotal(dbKey, sub))),
+        'left',
+        headerOpts
+      )
+    }    
+
+    // ---- Halaman 1: I. Sampah Masuk + II. Pemilahan (a. Daur Ulang)
+    let y = L.bagianMulaiY
+    gambarJudul('I.', 'Sampah Masuk', y)
+    const headMasuk = [['Bulan', ...bulanPdf, ...(PAKAI_TOTAL ? ['Total'] : [])]]
+    // y = gambarTabel(y + 2, headMasuk, [susunBaris('kg', hitungTotal('masuk'))])
+    // y = gambarTabel(y + 2, headMasuk, [susunBaris('kg', hitungTotal('masuk'))], 'center')
+
+    y = gambarTabel(y + 2, headMasuk, [susunBaris('kg', hitungTotal('masuk'))], 'center', { minCellHeight: 6, cellPadding: { top: 0.8, bottom: 0.8, left: 1, right: 1 } })
+
+    const rapatHeader = {
+      minCellHeight: 6,
+      cellPadding: { top: 0.8, bottom: 0.8, left: 1, right: 1 },
+    }
+  
+    y += 8
+    gambarJudul('II.', 'Pemilahan Sampah', y)
+    y += 5.5
+    renderBagian(STRUKTUR[0], y, rapatHeader)
+
+    // ---- Halaman 2 & 3
+    HALAMAN_LANJUTAN.forEach((indeks) => {
+      doc.addPage()
+      let yy = L.halamanLanjutY
+      indeks.forEach((i) => {
+        yy = renderBagian(STRUKTUR[i], yy, rapatHeader) + L.jarakAntarTabel
+      })
     })
 
-    currentRow++
-    // Data Sampah Masuk
-    const totalMasuk = hitungTotal('masuk')
-    const grandTotalMasuk = totalMasuk.reduce((a,b) => a+b, 0)
-    ws.getCell(currentRow, 1).value = 'Total Berat (Kg)'
-    ws.getCell(currentRow, 1).font = headerFont
-    ws.getCell(currentRow, 1).border = thinBorder
-    
-    totalMasuk.forEach((val, i) => {
-      const cell = ws.getCell(currentRow, i + 2)
-      cell.value = val > 0 ? val : null
-      cell.numFmt = '#,##0.00'
-      cell.alignment = { horizontal: 'center' }
-      cell.border = thinBorder
-    })
-    const totalCell = ws.getCell(currentRow, 14)
-    totalCell.value = grandTotalMasuk
-    totalCell.numFmt = '#,##0.00'
-    totalCell.font = headerFont
-    totalCell.alignment = { horizontal: 'center' }
-    totalCell.border = thinBorder
-
-    // 4. SECTION 2: PEMILAHAN SAMPAH (Baris 12+)
-    currentRow += 2
-    ws.mergeCells(`A${currentRow}:N${currentRow}`)
-    ws.getCell(`A${currentRow}`).value = '2. PEMILAHAN SAMPAH'
-    ws.getCell(`A${currentRow}`).font = headerFont
-    ws.getCell(`A${currentRow}`).fill = { type: 'pattern', pattern:'solid', fgColor:{argb:'FFE0F2F1'} }
-
-    // Loop setiap sub-bagian (Daur Ulang, Plastik, dll)
-    Object.entries(STRUKTUR_PEMILAHAN).forEach(([judulBagian, daftarKategori]) => {
-      currentRow++
-      ws.mergeCells(`A${currentRow}:N${currentRow}`)
-      ws.getCell(`A${currentRow}`).value = judulBagian
-      ws.getCell(`A${currentRow}`).font = { ...headerFont, italic: true }
-      ws.getCell(`A${currentRow}`).fill = { type: 'pattern', pattern:'solid', fgColor:{argb:'FFF3F4F6'} } // Light Gray
-
-      currentRow++
-      // Header kecil untuk sub-bagian ini
-      headers.forEach((h, i) => {
-        const cell = ws.getCell(currentRow, i + 1)
-        cell.value = h
-        cell.font = { ...headerFont, size: 10 }
-        cell.fill = { type: 'pattern', pattern:'solid', fgColor:{argb:'FFD1FAE5'} } // Light Green 200
-        cell.alignment = { horizontal: 'center' }
-        cell.border = thinBorder
-      })
-
-      // Hitung total per bulan untuk bagian ini (untuk baris "Jumlah")
-      const totalBagianPerBulan = Array(12).fill(0)
-      daftarKategori.forEach(subKat => {
-        const totals = hitungTotal(judulBagian.toLowerCase().split('. ')[1].replace(' ', '_'), subKat) // mapping kasar, better to use exact DB key
-        // Fix mapping key:
-        const dbKey = Object.keys(STRUKTUR_PEMILAHAN).find(k => STRUKTUR_PEMILAHAN[k] === daftarKategori) 
-        // Actually, let's use the DB keys directly for accuracy:
-        let dbKategori = ''
-        if(judulBagian.includes('Daur Ulang')) dbKategori = 'daur_ulang'
-        else if(judulBagian.includes('Kerajinan')) dbKategori = 'kerajinan'
-        else if(judulBagian.includes('Plastik')) dbKategori = 'plastik'
-        else if(judulBagian.includes('Kertas')) dbKategori = 'kertas'
-        else if(judulBagian.includes('Lainnya')) dbKategori = 'lainnya'
-
-        const totalsAccurate = hitungTotal(dbKategori, subKat)
-        totalsAccurate.forEach((val, i) => totalBagianPerBulan[i] += val)
-
-        currentRow++
-        ws.getCell(currentRow, 1).value = subKat
-        ws.getCell(currentRow, 1).border = thinBorder
-        
-        totalsAccurate.forEach((val, i) => {
-          const cell = ws.getCell(currentRow, i + 2)
-          cell.value = val > 0 ? val : null
-          cell.numFmt = '#,##0.00'
-          cell.alignment = { horizontal: 'center' }
-          cell.border = thinBorder
-        })
-        
-        const rowTotal = totalsAccurate.reduce((a,b) => a+b, 0)
-        const tCell = ws.getCell(currentRow, 14)
-        tCell.value = rowTotal > 0 ? rowTotal : null
-        tCell.numFmt = '#,##0.00'
-        tCell.alignment = { horizontal: 'center' }
-        tCell.border = thinBorder
-      })
-
-      // Tambah Baris "Jumlah" untuk bagian ini
-      currentRow++
-      ws.getCell(currentRow, 1).value = 'JUMLAH'
-      ws.getCell(currentRow, 1).font = headerFont
-      ws.getCell(currentRow, 1).fill = { type: 'pattern', pattern:'solid', fgColor:{argb:'FFFFF3CD'} } // Yellow
-      ws.getCell(currentRow, 1).border = thinBorder
-
-      totalBagianPerBulan.forEach((val, i) => {
-        const cell = ws.getCell(currentRow, i + 2)
-        cell.value = val > 0 ? val : null
-        cell.numFmt = '#,##0.00'
-        cell.font = headerFont
-        cell.fill = { type: 'pattern', pattern:'solid', fgColor:{argb:'FFFFF3CD'} }
-        cell.alignment = { horizontal: 'center' }
-        cell.border = thinBorder
-      })
-      const grandTotalBagian = totalBagianPerBulan.reduce((a,b) => a+b, 0)
-      const gtCell = ws.getCell(currentRow, 14)
-      gtCell.value = grandTotalBagian
-      gtCell.numFmt = '#,##0.00'
-      gtCell.font = headerFont
-      gtCell.fill = { type: 'pattern', pattern:'solid', fgColor:{argb:'FFFFF3CD'} }
-      gtCell.alignment = { horizontal: 'center' }
-      gtCell.border = thinBorder
-    })
-
-    // 5. DOWNLOAD FILE
-    const buffer = await workbook.xlsx.writeBuffer()
-    const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
-    saveAs(blob, `Laporan_Sampah_${info.nama || 'TPS'}_${tahun}.xlsx`)
+    doc.save(`Laporan_Sampah_${(info.nama || 'TPS').replace(/\s+/g, '_')}_${tahun}.pdf`)
   }
 
-  // UI Render untuk Tabel di Layar (Tetap sama seperti sebelumnya)
+  /* ----------------------------------------------------------
+     TAMPILAN DI LAYAR
+     ---------------------------------------------------------- */
   const renderBaris = (label, kategori, subKategori = null) => {
     const totals = hitungTotal(kategori, subKategori)
     const grandTotal = totals.reduce((a, b) => a + b, 0)
     return (
-      <tr className="border-b border-emerald-100 hover:bg-emerald-50/50 transition-colors">
+      <tr key={`${kategori}-${label}`} className="border-b border-emerald-100 hover:bg-emerald-50/50 transition-colors">
         <td className="p-2 border-r border-emerald-100 font-medium bg-emerald-50 text-left sticky left-0 z-10 min-w-[120px]">{label}</td>
         {totals.map((val, i) => (
           <td key={i} className="p-2 border-r border-emerald-100 text-center angka-rekap text-slate-700">{val > 0 ? val.toFixed(1) : '-'}</td>
@@ -262,19 +331,34 @@ export default function Rekap() {
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-4 gap-3 print:hidden">
         <h2 className="text-xl font-bold text-emerald-800">📊 Rekap Tahunan</h2>
         <div className="flex gap-2 w-full sm:w-auto">
-          <select value={tahun} onChange={(e) => setTahun(e.target.value)} className="border border-emerald-200 rounded-lg px-3 py-1 bg-white text-sm flex-1 sm:flex-none">
+          <select
+            value={tahun}
+            onChange={(e) => setTahun(e.target.value)}
+            className="border border-emerald-200 rounded-lg px-3 py-1 bg-white text-sm flex-1 sm:flex-none"
+          >
             <option value="2024">2024</option>
             <option value="2025">2025</option>
             <option value="2026">2026</option>
           </select>
-          {/* TOMBOL EXPORT EXCEL */}
-          <button 
+
+          {/* TOMBOL EXPORT PDF */}
+          <button
+            onClick={exportToPDF}
+            disabled={loading || data.length === 0}
+            className="bg-emerald-600 hover:bg-emerald-700 disabled:bg-gray-400 text-white font-bold px-4 py-2 rounded-lg text-sm flex items-center gap-2"
+          >
+            📄 Export PDF
+          </button>
+
+          {/* TOMBOL EXPORT EXCEL (dinonaktifkan, fokus PDF)
+          <button
             onClick={exportToExcel}
             disabled={data.length === 0}
             className="bg-emerald-600 hover:bg-emerald-700 disabled:bg-gray-400 text-white font-bold px-4 py-2 rounded-lg text-sm flex items-center gap-2"
           >
             📥 Export Excel
           </button>
+          */}
         </div>
       </div>
 
@@ -288,34 +372,26 @@ export default function Rekap() {
             <thead>
               <tr className="bg-emerald-600 text-white">
                 <th className="p-2 border-r border-emerald-500 text-left sticky left-0 z-10 bg-emerald-700 min-w-[120px]">Kategori</th>
-                {BULAN.map(b => <th key={b} className="p-2 border-r border-emerald-500">{b}</th>)}
+                {BULAN.map((b) => (
+                  <th key={b} className="p-2 border-r border-emerald-500">{b}</th>
+                ))}
                 <th className="p-2 bg-emerald-800 sticky right-0 z-10 border-l border-emerald-500">Total</th>
               </tr>
             </thead>
             <tbody>
-              {renderBaris('1. Sampah Masuk', 'masuk')}
-              <tr><td colSpan="14" className="bg-emerald-100 font-bold p-2 text-emerald-900 sticky left-0 z-10">2. Pemilahan Sampah</td></tr>
+              {renderBaris('I. Sampah Masuk', 'masuk')}
+              <tr>
+                <td colSpan="14" className="bg-emerald-100 font-bold p-2 text-emerald-900 sticky left-0 z-10">
+                  II. Pemilahan Sampah
+                </td>
+              </tr>
 
-              {Object.entries(STRUKTUR_PEMILAHAN).flatMap(([judul, kats]) => {
-                let dbKey = judul.includes('Daur Ulang') ? 'daur_ulang' : judul.includes('Kerajinan') ? 'kerajinan' : judul.includes('Plastik') ? 'plastik' : judul.includes('Kertas') ? 'kertas' : 'lainnya'
-                return [
-                  <tr key={`${judul}-header`}>
-                    <td colSpan="14" className="bg-gray-100 font-semibold p-2 text-sm text-gray-700">{judul}</td>
-                  </tr>,
-                  ...kats.map(sub => renderBaris(sub, dbKey, sub))
-                ]
-              })}
-              {/* {Object.entries(STRUKTUR_PEMILAHAN).map(([judul, kats]) => {
-                let dbKey = judul.includes('Daur Ulang') ? 'daur_ulang' : judul.includes('Kerajinan') ? 'kerajinan' : judul.includes('Plastik') ? 'plastik' : judul.includes('Kertas') ? 'kertas' : 'lainnya'
-                return (
-                  <React.Fragment key={judul}>
-                    <tr><td colSpan="14" className="bg-gray-100 font-semibold p-2 text-sm text-gray-700">{judul}</td></tr>
-                    {kats.map(sub => renderBaris(sub, dbKey, sub))}
-                  </React.Fragment>
-                )
-              })} */}
-
-              
+              {STRUKTUR.flatMap(({ judul, dbKey, items }) => [
+                <tr key={`${dbKey}-header`}>
+                  <td colSpan="14" className="bg-gray-100 font-semibold p-2 text-sm text-gray-700">{judul}</td>
+                </tr>,
+                ...items.map((sub) => renderBaris(sub, dbKey, sub)),
+              ])}
             </tbody>
           </table>
         </div>
